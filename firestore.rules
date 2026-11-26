@@ -1,0 +1,267 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidGender(g) {
+      return g == 'MALE' || g == 'FEMALE';
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 40 &&
+             isValidGender(data.gender) &&
+             data.passwordHash is string && data.passwordHash.size() == 64 &&
+             data.xp is int && data.xp >= 0 && data.xp <= 1000000 &&
+             data.level is int && data.level >= 1 && data.level <= 100 &&
+             data.coins is int && data.coins >= 0 && data.coins <= 1000000 &&
+             data.currentStreak is int && data.currentStreak >= 0 && data.currentStreak <= 10000 &&
+             data.bestStreak is int && data.bestStreak >= 0 && data.bestStreak <= 10000 &&
+             (!('dailyStreak' in data) || (data.dailyStreak is int && data.dailyStreak >= 0 && data.dailyStreak <= 10000)) &&
+             (!('bestDailyStreak' in data) || (data.bestDailyStreak is int && data.bestDailyStreak >= 0 && data.bestDailyStreak <= 10000)) &&
+             (!('lastPracticeDate' in data) || (data.lastPracticeDate is string && data.lastPracticeDate.size() <= 16)) &&
+             data.totalAyatMemorized is int && data.totalAyatMemorized >= 0 && data.totalAyatMemorized <= 10000 &&
+             data.totalSurahCompleted is int && data.totalSurahCompleted >= 0 && data.totalSurahCompleted <= 114 &&
+             data.skinToneId is string && data.skinToneId.size() >= 1 && data.skinToneId.size() <= 30 &&
+             data.equippedOutfitId is string && data.equippedOutfitId.size() >= 1 && data.equippedOutfitId.size() <= 40 &&
+             data.equippedHeadwearId is string && data.equippedHeadwearId.size() >= 1 && data.equippedHeadwearId.size() <= 40 &&
+             data.equippedAccessoryId is string && data.equippedAccessoryId.size() >= 1 && data.equippedAccessoryId.size() <= 40 &&
+             isValidStringList(data.ownedItemIds, 100) &&
+             isValidStringList(data.completedSurahIds, 114) &&
+             isValidStringList(data.unlockedAchievementIds, 50);
+    }
+
+    function isValidVerseMistake(data) {
+      return data.surahNumber is int && data.surahNumber >= 67 && data.surahNumber <= 114 &&
+             data.surahName is string && data.surahName.size() >= 1 && data.surahName.size() <= 60 &&
+             data.ayahNumber is int && data.ayahNumber >= 1 && data.ayahNumber <= 60 &&
+             data.previousAyahArabic is string && data.previousAyahArabic.size() <= 1000 &&
+             data.correctAyahArabic is string && data.correctAyahArabic.size() >= 1 && data.correctAyahArabic.size() <= 1000 &&
+             data.correctAyahTranslation is string && data.correctAyahTranslation.size() <= 1000 &&
+             data.wrongCount is int && data.wrongCount >= 1 && data.wrongCount <= 1000 &&
+             data.resolved is bool;
+    }
+
+    function isValidSurahProgress(data) {
+      return data.surahNumber is int && data.surahNumber >= 67 && data.surahNumber <= 114 &&
+             data.juzNumber is int && (data.juzNumber == 29 || data.juzNumber == 30) &&
+             data.highestAyahPassed is int && data.highestAyahPassed >= 0 && data.highestAyahPassed <= 60 &&
+             data.totalAyahs is int && data.totalAyahs >= 3 && data.totalAyahs <= 60 &&
+             data.flawlessCompleted is bool &&
+             data.bestCombo is int && data.bestCombo >= 0 && data.bestCombo <= 100;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 40 &&
+             isValidGender(data.gender) &&
+             data.level is int && data.level >= 1 && data.level <= 100 &&
+             data.xp is int && data.xp >= 0 && data.xp <= 1000000 &&
+             data.totalAyatMemorized is int && data.totalAyatMemorized >= 0 && data.totalAyatMemorized <= 10000 &&
+             data.totalSurahCompleted is int && data.totalSurahCompleted >= 0 && data.totalSurahCompleted <= 114 &&
+             data.skinToneId is string && data.skinToneId.size() >= 1 && data.skinToneId.size() <= 30 &&
+             data.equippedOutfitId is string && data.equippedOutfitId.size() >= 1 && data.equippedOutfitId.size() <= 40 &&
+             data.equippedHeadwearId is string && data.equippedHeadwearId.size() >= 1 && data.equippedHeadwearId.size() <= 40 &&
+             data.equippedAccessoryId is string && data.equippedAccessoryId.size() >= 1 && data.equippedAccessoryId.size() <= 40 &&
+             data.publicEntry is bool && data.publicEntry == true;
+    }
+
+    // --- 1. USERS COLLECTION (Owner-Isolated, Contains passwordHash) ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'gender', 'passwordHash',
+                         'xp', 'level', 'coins', 'currentStreak', 'bestStreak',
+                         'dailyStreak', 'bestDailyStreak', 'lastPracticeDate',
+                         'totalAyatMemorized', 'totalSurahCompleted',
+                         'skinToneId', 'equippedOutfitId', 'equippedHeadwearId', 'equippedAccessoryId',
+                         'ownedItemIds', 'completedSurahIds', 'unlockedAchievementIds',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'gender', 'passwordHash',
+                         'xp', 'level', 'coins', 'currentStreak', 'bestStreak',
+                         'dailyStreak', 'bestDailyStreak', 'lastPracticeDate',
+                         'totalAyatMemorized', 'totalSurahCompleted',
+                         'skinToneId', 'equippedOutfitId', 'equippedHeadwearId', 'equippedAccessoryId',
+                         'ownedItemIds', 'completedSurahIds', 'unlockedAchievementIds',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (
+                         // Action: Update learning progress, rewards, achievements, daily streak
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'xp', 'level', 'coins', 'currentStreak', 'bestStreak',
+                           'dailyStreak', 'bestDailyStreak', 'lastPracticeDate',
+                           'totalAyatMemorized', 'totalSurahCompleted',
+                           'completedSurahIds', 'unlockedAchievementIds', 'updatedAt'
+                         ]) ||
+                         // Action: Avatar skin/shop purchase & equip
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'coins', 'skinToneId', 'equippedOutfitId', 'equippedHeadwearId',
+                           'equippedAccessoryId', 'ownedItemIds', 'updatedAt'
+                         ]) ||
+                         // Action: Profile edit
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'displayName', 'gender', 'passwordHash', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- 2. MISTAKES SUBCOLLECTION (Level 5+ Murojaah) ---
+      match /mistakes/{mistakeId} {
+        allow get: if isOwner(userId) && isValidId(mistakeId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(mistakeId) &&
+                         incoming().keys().hasAll([
+                           'surahNumber', 'surahName', 'ayahNumber',
+                           'previousAyahArabic', 'correctAyahArabic', 'correctAyahTranslation',
+                           'wrongCount', 'resolved', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'surahNumber', 'surahName', 'ayahNumber',
+                           'previousAyahArabic', 'correctAyahArabic', 'correctAyahTranslation',
+                           'wrongCount', 'resolved', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidVerseMistake(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(mistakeId) &&
+                         isValidVerseMistake(incoming()) &&
+                         incoming().surahNumber == existing().surahNumber &&
+                         incoming().ayahNumber == existing().ayahNumber &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'wrongCount', 'resolved', 'previousAyahArabic',
+                           'correctAyahArabic', 'correctAyahTranslation', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(mistakeId);
+      }
+
+      // --- 3. SURAH PROGRESS SUBCOLLECTION ---
+      match /surah_progress/{surahId} {
+        allow get: if isOwner(userId) && isValidId(surahId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(surahId) &&
+                         incoming().keys().hasAll([
+                           'surahNumber', 'juzNumber', 'highestAyahPassed', 'totalAyahs',
+                           'flawlessCompleted', 'bestCombo', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'surahNumber', 'juzNumber', 'highestAyahPassed', 'totalAyahs',
+                           'flawlessCompleted', 'bestCombo', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidSurahProgress(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(surahId) &&
+                         isValidSurahProgress(incoming()) &&
+                         incoming().surahNumber == existing().surahNumber &&
+                         incoming().juzNumber == existing().juzNumber &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'highestAyahPassed', 'flawlessCompleted', 'bestCombo', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(surahId);
+      }
+    }
+
+    // --- 4. PUBLIC NON-PII LEADERBOARD COLLECTION ---
+    match /leaderboard/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && existing().publicEntry == true;
+      allow list: if isSignedIn() && existing().publicEntry == true;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'gender', 'level', 'xp',
+                         'totalAyatMemorized', 'totalSurahCompleted',
+                         'skinToneId', 'equippedOutfitId', 'equippedHeadwearId', 'equippedAccessoryId',
+                         'publicEntry', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'gender', 'level', 'xp',
+                         'totalAyatMemorized', 'totalSurahCompleted',
+                         'skinToneId', 'equippedOutfitId', 'equippedHeadwearId', 'equippedAccessoryId',
+                         'publicEntry', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidLeaderboardEntry(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidLeaderboardEntry(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'gender', 'level', 'xp',
+                         'totalAyatMemorized', 'totalSurahCompleted',
+                         'skinToneId', 'equippedOutfitId', 'equippedHeadwearId', 'equippedAccessoryId',
+                         'publicEntry', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+  }
+}

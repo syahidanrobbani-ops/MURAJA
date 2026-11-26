@@ -1,0 +1,6 @@
+{
+  "name": "MURAJA",
+  "description": "Aplikasi menghafal Al-Qur'an Juz 29 & Juz 30 bergaya Duolingo dengan XP, koin combo, avatar islami, leaderboard, makharijul huruf Hijaiyah, dan murojaah.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
